@@ -65,6 +65,15 @@ Legacy reports with explicitly recorded usage and no coverage metadata retain th
 
 Sampling collections contain independent full child reports under `samples` and requested/completed/pending counts under `sampling`. Each child is independently validated, completed, identified, and has the same requested model and task set. Aggregation expands completed collections; unfinished collections cannot silently omit pending samples. Comparisons use all completed child samples to calculate task and overall means, sample standard deviation, and unbiased Pass@k. Report dimensions explicitly label their first sample, with collection estimates shown separately.
 
-Mean confidence intervals use a labeled approximate 95% normal interval, clipped to the score range. They are descriptive and especially unreliable with small sample counts; one sample has no variability or interval estimate. Pass@k uses sampling without replacement from independent attempts, and the displayed percentage is the average over tasks. Aggregate success rates remain single-attempt rates.
+Reports label mean confidence intervals as approximate two-sided 95% Student-t
+intervals and clip them to the score range of 0 to 100. The calculation uses
+`n - 1` degrees of freedom for `n` independent samples. Above 30 degrees of
+freedom it uses the conservative 30-degree critical value of 2.042. The intervals
+are descriptive and can be unreliable with small sample counts. A single sample
+has no standard deviation or interval estimate.
+
+Pass@k uses sampling without replacement from independent attempts, and the
+displayed percentage is the average over tasks. Aggregate success rates remain
+single-attempt rates.
 
 See [the consumer GitHub Action](GITHUB_ACTION.md) for reproducible JSON/JUnit collection in another repository.

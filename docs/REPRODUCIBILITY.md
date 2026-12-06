@@ -167,7 +167,7 @@ coverage counts every recorded turn.
 
 `doctor --check-references` validates local tools with a trusted fixture before
 requests. An absent optional analyzer is valid builtin mode; a broken explicitly
-configured analyzer fails preflight. Mutations cover 47 hand-reviewed faulty
+configured analyzer fails preflight. Mutations cover 66 hand-reviewed faulty
 candidates across 15 tasks; compilation errors/timeouts are invalid probes,
 not successful kills. CI requires reference success and no surviving/invalid
 mutants. The suite contains 15 tasks and 150 C test cases, including bounded
@@ -234,8 +234,8 @@ a resume checkpoint.
 `samples` is an additive schema-2 array of identified independent full reports.
 The wrapper's ordinary task table represents its first completed sample;
 `sampling.statistics` contains means, sample standard deviations, approximate
-95% mean intervals, and `1 - C(n-c,k)/C(n,k)`. Normal approximation intervals
-are descriptive and unreliable for small samples; they are not ranking proof.
+95% Student-t mean intervals, and `1 - C(n-c,k)/C(n,k)`. The intervals describe
+uncertainty and can be unreliable for small samples.
 Temperature zero warns about possibly redundant samples. Per-sample checkpoints
 live beside the collection in `<output>.samples/`; save that folder when moving
 an interrupted collection. Resume retains completed samples and checks the active

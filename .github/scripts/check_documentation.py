@@ -1,4 +1,4 @@
-"""Keep live README claims aligned with the generated reference evidence."""
+"""Keep live documentation claims aligned with benchmark evidence."""
 
 import json
 import re
@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from aibenchmark_esw.dataset import DatasetLoader
+from aibenchmark_esw.mutations import MUTATIONS
 
 
 def main():
@@ -20,6 +21,15 @@ def main():
         counts = re.search(r'(\d+) tasks(?: and |, )(\d+) (?:C test|Unity) cases', document)
         if counts is None or tuple(map(int, counts.groups())) != (len(report['tasks']), count):
             raise ValueError('Live documentation count disagrees with baseline: ' + name)
+        if name == 'REPRODUCIBILITY.md':
+            reviewed = re.search(r'Mutations cover (\d+) hand-reviewed faulty\s+candidates across (\d+) tasks', document)
+            if reviewed is None or tuple(map(int, reviewed.groups())) != (sum(map(len, MUTATIONS.values())), len(MUTATIONS)):
+                raise ValueError('REPRODUCIBILITY.md mutation counts must match the reviewed mutation catalog')
+            if 'Student-t' not in document:
+                raise ValueError('REPRODUCIBILITY.md must document the Student-t mean intervals')
+    report_guide = Path('docs/REPORTS_AND_OFFLINE.md').read_text(encoding='utf-8')
+    if 'Student-t' not in report_guide:
+        raise ValueError('REPORTS_AND_OFFLINE.md must document the Student-t mean intervals')
     labels = {'core_fundamentals': 'Core Fundamentals', 'fsm_and_protocols': 'FSM & Protocols',
               'device_drivers': 'Device Drivers', 'bug_fix_and_safety': 'Bug Fix & Safety',
               'fixed_point_control': 'Fixed-point Control', 'flash_management': 'Flash Management',
