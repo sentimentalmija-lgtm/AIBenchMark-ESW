@@ -107,6 +107,8 @@ class TestAggregation(unittest.TestCase):
         json.loads(render_aggregation(summary, "json"))
         rows = list(csv.DictReader(io.StringIO(render_aggregation(summary, "csv"))))
         self.assertEqual(rows[0]["score_sample_stddev"], "50.0")
+        self.assertEqual(json.loads(rows[0]['resolved_model_sequence']), ['snapshot-1'])
+        self.assertEqual(json.loads(rows[0]['generation_settings']), group['generation_settings'])
 
     def test_single_sample_usage_and_duration_coverage_are_explicit(self):
         report = fixture_report()

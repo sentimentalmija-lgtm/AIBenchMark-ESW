@@ -112,7 +112,7 @@ def render_trend(summary, format_name='markdown'):
         writer=csv.DictWriter(stream,fieldnames=fields,lineterminator='\n')
         writer.writeheader()
         for row in rows:
-            writer.writerow(csv_safe_row({key:json.dumps(value,sort_keys=True) if isinstance(value,(dict,list)) else value for key,value in row.items()}))
+            writer.writerow(csv_safe_row(row))
         return stream.getvalue()
     if format_name not in ('markdown','cli'):
         raise ValueError('Unknown trend format: '+format_name)

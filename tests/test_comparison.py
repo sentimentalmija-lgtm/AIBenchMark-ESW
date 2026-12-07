@@ -122,6 +122,10 @@ class TestComparison(unittest.TestCase):
         rows = list(csv.DictReader(io.StringIO(render_comparison(comparison, "csv"))))
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0]["score"], "100.0")
+        for row, model in zip(rows, comparison['models']):
+            for field in ('pass_at_k', 'by_tier', 'by_category'):
+                with self.subTest(model=row['model'], field=field):
+                    self.assertEqual(json.loads(row[field]), model[field])
         self.assertIn("Pass@1", render_comparison(comparison, "cli"))
         with TemporaryDirectory() as directory:
             files = [Path(directory) / f"{index}.json" for index in range(2)]
