@@ -173,7 +173,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     compare_p = subparsers.add_parser("compare", help="Compare saved model runs without API calls")
     compare_p.add_argument("--results", nargs="+", type=Path, required=True, help="Two or more saved JSON reports")
-    compare_p.add_argument("--format", choices=["cli", "markdown", "csv", "csv-long", "html", "junit"], default="markdown")
+    compare_p.add_argument("--format", choices=["cli", "markdown", "csv", "csv-long", "html", "junit", "json"], default="markdown")
     compare_p.add_argument("--output", type=Path, help="Save the comparison to a file")
     compare_p.add_argument("--baseline-model", help="Baseline model for JUnit regression assertions")
     compare_p.add_argument("--regression-threshold", type=_nonnegative_float, default=0.0)

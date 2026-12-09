@@ -274,15 +274,22 @@ class TestReportSamplingIssues(unittest.TestCase):
             baseline, candidate = Path(directory) / 'base.json', Path(directory) / 'candidate.json'
             baseline.write_text(json.dumps(fixture_report(100, model='baseline')), encoding='utf-8')
             candidate.write_text(json.dumps(fixture_report(50, model='candidate')), encoding='utf-8')
-            for format_name in ('markdown', 'csv', 'csv-long', 'html', 'junit', 'cli'):
+            for format_name in ('markdown', 'csv', 'csv-long', 'html', 'junit', 'cli', 'json'):
                 output = Path(directory) / ('comparison.' + format_name)
                 tokens = ['compare', '--results', str(baseline), str(candidate), '--baseline-model', 'baseline',
                           '--format', format_name, '--output', str(output), '--fail-on-regression']
                 with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                     self.assertEqual(cli.cmd_compare(cli.build_parser().parse_args(tokens)), 3)
                     self.assertTrue(output.stat().st_size)
+                    if format_name == 'json':
+                        self.assertEqual(json.loads(output.read_text(encoding='utf-8'))['paired']['baseline'], 'baseline')
                     exact = tokens + ['--regression-threshold', '50']
                     self.assertEqual(cli.cmd_compare(cli.build_parser().parse_args(exact)), 0)
+                    if format_name == 'json':
+                        before = output.read_bytes()
+                        invalid = tokens + ['--baseline-model', 'absent']
+                        self.assertEqual(cli.cmd_compare(cli.build_parser().parse_args(invalid)), 1)
+                        self.assertEqual(output.read_bytes(), before)
             first = fixture_report(100, 'first')
             second = fixture_report(50, 'second')
             first['metadata']['created_at_utc'] = '2026-10-01T00:00:00Z'
@@ -299,6 +306,24 @@ class TestReportSamplingIssues(unittest.TestCase):
             candidate.write_text(json.dumps(second), encoding='utf-8')
             with redirect_stdout(io.StringIO()):
                 self.assertEqual(cli.cmd_trend(args), 0)
+
+    def test_comparison_json_respects_explicit_baseline(self):
+        comparison = compare_runs([fixture_report(100, model='stronger'), fixture_report(50, model='chosen')])
+        rendered = render_comparison(comparison, 'json', baseline_model='chosen')
+        exported = json.loads(rendered)
+        self.assertTrue(rendered.endswith('\n'))
+        self.assertEqual(exported['paired']['baseline'], 'chosen')
+        self.assertEqual(exported['task_ids'], ['one'])
+        self.assertEqual(exported['largest_gap']['gap'], 50)
+        self.assertEqual(exported['warnings'], comparison['warnings'])
+        rows = {row['model']: row for row in exported['task_rows']}
+        self.assertEqual(rows['stronger']['delta_vs_baseline'], 50)
+        self.assertEqual(rows['chosen']['delta_vs_baseline'], 0)
+        models = {row['model']: row for row in exported['models']}
+        for field in ('by_tier', 'by_category'):
+            group, = models['stronger'][field].values()
+            self.assertEqual(group['delta_vs_baseline'], 50)
+        self.assertEqual(comparison['paired']['baseline'], 'stronger')
 
     def test_csv_formula_labels_and_markdown_controls_are_escaped(self):
         for model in ('=HYPERLINK("bad")', '+SUM(1)', '-function()', '@SUM(1)', '\t=cmd'):

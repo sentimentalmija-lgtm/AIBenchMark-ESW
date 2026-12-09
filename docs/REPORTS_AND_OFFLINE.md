@@ -13,8 +13,13 @@ in-memory test output or replace the separate evaluation `error_log`.
 aibenchmark-esw report --results results/run.json --format html > report.html
 aibenchmark-esw report --results results/run.json --format sarif > findings.sarif
 aibenchmark-esw compare --results results/a.json results/b.json --format html --output comparison.html
+aibenchmark-esw compare --results results/a.json results/b.json --format json --output comparison.json
 aibenchmark-esw aggregate --results results/repeat-1.json results/repeat-2.json --format html --output repeats.html
 ```
+
+Comparison JSON includes per-model and per-task results, tier and category
+breakdowns, paired statistics, the largest task gap, and warnings. Use
+`--baseline-model` to select the baseline for paired statistics and score deltas.
 
 HTML is one standalone file with embedded CSS and JavaScript. It supports text, status, tier, category, and minimum-score filtering; sortable columns; dimensional and memory budget meters; and expandable diagnostics, generation evidence, findings, and provenance. Category filtering uses recorded `metadata.task_categories`; legacy reports show unknown categories. Report text is escaped, and the file needs no external assets or network requests.
 
