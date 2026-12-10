@@ -200,6 +200,7 @@ def build_parser() -> argparse.ArgumentParser:
     doctor_p.add_argument("--check-references", action="store_true")
     doctor_p.add_argument("--tier", type=int, choices=[1, 2, 3, 4])
     doctor_p.add_argument("--tasks", type=str)
+    doctor_p.add_argument("--output", type=Path, help="Save the readiness report as JSON, including failed checks")
     mutation_p = subparsers.add_parser("mutations", help="Verify reviewed faulty candidates are rejected")
     mutation_p.add_argument("--tier", type=int, choices=[1, 2, 3, 4])
     mutation_p.add_argument("--tasks", type=str)
@@ -1009,10 +1010,18 @@ def cmd_doctor(args):
     tasks = _select_tasks(loader, args)
     if not tasks:
         return 1
+    output = getattr(args, "output", None)
+    if output is not None:
+        validate_output_paths([output], protected_roots=_input_roots(loader))
     report = run_doctor([_target_task(task, args) for task in tasks], loader, _new_executor(args),
                         args.check_references, analyzer=_new_analyzer(args))
     for check in report["checks"]:
         print(f"[{'PASS' if check['passed'] else 'FAIL'}] {check['name']}: {check['detail']}")
+    if output is not None:
+        if loader.load_errors:
+            report.update(passed=False, dataset_load_errors=loader.load_errors)
+        atomic_write_json(output, report)
+        print(f"Readiness report saved to: {output}")
     return 0 if report["passed"] and not loader.load_errors else 1
 
 

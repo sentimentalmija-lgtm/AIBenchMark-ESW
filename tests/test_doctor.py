@@ -1,11 +1,14 @@
+import io
 import json
 import os
 import shutil
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from aibenchmark_esw import cli
 from aibenchmark_esw.dataset import DatasetLoader
 from aibenchmark_esw.doctor import run_doctor
 from aibenchmark_esw.models import CompilationResult
@@ -21,6 +24,46 @@ class TestDoctor(unittest.TestCase):
         self.environment = patch.dict(os.environ, {"AIBENCHMARK_ESW_CPPCHECK": "off"})
         self.environment.start()
         self.addCleanup(self.environment.stop)
+
+    def test_cli_saves_readiness_json_for_success_and_failure(self):
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / 'preflight.json'
+            parser = cli.build_parser()
+            for compiler, status in ((self.executor.compiler_path, 0), ('missing-doctor-compiler-72605', 1)):
+                with self.subTest(status=status), redirect_stdout(io.StringIO()) as stdout:
+                    tokens = ['doctor', '--tasks', self.task.id, '--compiler', compiler]
+                    args = parser.parse_args([*tokens, '--output', str(output)])
+                    self.assertEqual(cli.cmd_doctor(args), status)
+                    report = json.loads(output.read_text(encoding='utf-8'))
+                    self.assertEqual(report['passed'], status == 0)
+                    self.assertEqual(report['selected_tasks'], [self.task.id])
+                    self.assertFalse(report['check_references'])
+                    self.assertTrue(report['checks'])
+                    for check in report['checks']:
+                        self.assertTrue({'name', 'passed', 'detail', 'required'} <= check.keys())
+                    compiler_check = next(check for check in report['checks'] if check['name'] == 'compiler')
+                    self.assertEqual(compiler_check['passed'], status == 0)
+                    with redirect_stdout(io.StringIO()) as text_only:
+                        self.assertEqual(cli.cmd_doctor(parser.parse_args(tokens)), status)
+                    self.assertEqual(stdout.getvalue(), text_only.getvalue() + f'Readiness report saved to: {output}\n')
+
+    def test_cli_saved_readiness_includes_dataset_load_errors(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            tasks_root = root / 'tasks'
+            shutil.copytree(self.task.task_dir, tasks_root / 'valid')
+            broken = tasks_root / 'broken'
+            broken.mkdir()
+            (broken / 'task.json').write_text('{', encoding='utf-8')
+            output = root / 'preflight.json'
+            args = cli.build_parser().parse_args(['doctor', '--tasks-root', str(tasks_root),
+                '--tasks', self.task.id, '--output', str(output)])
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(cli.cmd_doctor(args), 1)
+            report = json.loads(output.read_text(encoding='utf-8'))
+            self.assertFalse(report['passed'])
+            self.assertIn(str(broken), report['dataset_load_errors'])
+            self.assertEqual(report['selected_tasks'], [self.task.id])
 
     def test_trusted_fixture_and_explicit_builtin_mode_are_ready(self):
         with patch.object(self.loader, "get_reference_solution") as reference:

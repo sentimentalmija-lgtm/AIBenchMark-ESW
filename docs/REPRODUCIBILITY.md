@@ -166,7 +166,9 @@ one model in the grouping sequence. Model switches stay in order, and turn
 coverage counts every recorded turn.
 
 `doctor --check-references` validates local tools with a trusted fixture before
-requests. An absent optional analyzer is valid builtin mode; a broken explicitly
+requests. Add `--output preflight.json` to save the readiness checks, including
+failures, while keeping the usual exit status. An absent optional analyzer is
+valid builtin mode; a broken explicitly
 configured analyzer fails preflight. Mutations cover 47 hand-reviewed faulty
 candidates across 15 tasks; compilation errors/timeouts are invalid probes,
 not successful kills. CI requires reference success and no surviving/invalid
