@@ -362,4 +362,8 @@ def run_mutations(tasks, loader, executor=None, *, auto=False, max_mutants=20, j
             row["diagnostic"] = str(error)
         if not row["reference_passed"] or row["survived"] or row["invalid"]:
             report["passed"] = False
+        # Combine counts after applying the reviewed gate and the automatic threshold.
+        if "automatic" in row:
+            for status in ("killed", "survived", "invalid"):
+                row[status] += row["automatic"][status]
     return report

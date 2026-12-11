@@ -1,10 +1,41 @@
+import io
+import json
+import tempfile
 import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
 
 from aibenchmark_esw import mutations
+from aibenchmark_esw.cli import build_parser, cmd_mutations
 from aibenchmark_esw.dataset import DatasetLoader
 
 
 class TestAutomaticMutations(unittest.TestCase):
+    def test_cli_reports_automatic_survivors_at_zero_threshold(self):
+        task_id = "tier1_crc16"
+        reviewed = mutations.MUTATIONS[task_id]
+        survivor = mutations.Mutation("survivor", "Whitespace change", (("return crc;", "return  crc;"),))
+        invalid = mutations.Mutation("invalid", "Missing anchor", (("ABSENT_ANCHOR", "0"),))
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "mutations.json"
+            args = build_parser().parse_args([
+                "mutations", "--tasks", task_id, "--auto", "--min-score", "0",
+                "--output", str(output),
+            ])
+            stdout = io.StringIO()
+            with patch.object(mutations, "generate_mutations", return_value=(reviewed[0], survivor, invalid)):
+                with redirect_stdout(stdout):
+                    self.assertEqual(cmd_mutations(args), 0)
+            row = json.loads(output.read_text(encoding="utf-8"))["tasks"][0]
+
+        self.assertEqual(
+            stdout.getvalue().splitlines(),
+            [f"{task_id}: killed={len(reviewed) + 1} survived=1 invalid=1"
+             " | automatic: killed=1 survived=1 invalid=1 score=0.5"],
+        )
+        self.assertEqual((row["killed"], row["survived"], row["invalid"]), (len(reviewed) + 1, 1, 1))
+
     def test_generator_is_deterministic_masks_literals_and_changes_one_location(self):
         self.assertTrue(hasattr(mutations, "generate_mutations"))
         source = '/* x <= 10 */\nconst char *s="x <= 10";\nint f(int x){if(x <= 10)return x+1;return 0;}\n'

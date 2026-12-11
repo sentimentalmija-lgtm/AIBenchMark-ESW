@@ -1029,7 +1029,13 @@ def cmd_mutations(args):
     if args.output:
         atomic_write_json(args.output, report)
     for task in report["tasks"]:
-        print(f"{task['task_id']}: killed={task['killed']} survived={task['survived']} invalid={task['invalid']}")
+        summary = f"{task['task_id']}: killed={task['killed']} survived={task['survived']} invalid={task['invalid']}"
+        if "automatic" in task:
+            automatic = task["automatic"]
+            score = automatic["score"] if automatic["score"] is not None else "n/a"
+            summary += (f" | automatic: killed={automatic['killed']} survived={automatic['survived']} "
+                        f"invalid={automatic['invalid']} score={score}")
+        print(summary)
     return 0 if report["passed"] else 1
 
 

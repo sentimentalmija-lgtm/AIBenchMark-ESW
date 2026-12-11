@@ -127,6 +127,9 @@ literal inactive branches and preprocessor directives. Sources with phase-2
 line splices are skipped to avoid wrong byte offsets. Generation order is
 deterministic; each task is capped and execution uses at most `--jobs` workers.
 External tasks may opt into automatic probes without a reviewed registry.
+With `--auto`, the task counters in the terminal and saved JSON include both
+reviewed and automatic results. The terminal also prints the automatic counts
+and score separately, and the JSON keeps that breakdown under `automatic`.
 
 Automatic score is killed/(killed+survived); invalid probes are counted separately
 and excluded. `--min-score` is a fraction in [0,1]. A positive threshold fails
