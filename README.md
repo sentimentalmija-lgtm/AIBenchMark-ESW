@@ -308,6 +308,9 @@ aibenchmark-esw mutations
 python -m aibenchmark_esw.baseline_check results/baseline.json
 ```
 
+Use `--quiet` with `--output` on `report`, `compare`, `aggregate`, or `trend` to
+print only the saved path. Without `--output`, the rendered document goes to stdout.
+
 `--jobs` defaults to 1. Workers use separate generation state and stable task order;
 only the coordinator replaces checkpoints. `--quiet` suppresses progress while
 retaining the final summary; `--verbose` adds test diagnostics to stderr. Errors

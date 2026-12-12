@@ -189,6 +189,8 @@ def build_parser() -> argparse.ArgumentParser:
     trend_p.add_argument("--regression-threshold", type=_nonnegative_float, default=0.0)
     trend_p.add_argument('--fail-on-regression', action='store_true', help='Save evidence, then exit 3 on a measured regression')
     trend_p.add_argument("--output", type=Path)
+    for export_p in (report_p, compare_p, aggregate_p, trend_p):
+        export_p.add_argument("--quiet", action="store_true", help="Print only the saved path when using --output")
     replay_p = subparsers.add_parser("replay", help="Re-evaluate saved candidates offline with fresh evaluator provenance")
     replay_p.add_argument("--results", type=Path, required=True)
     replay_p.add_argument("--solutions", "--solutions-dir", dest="solutions", type=Path, required=True)
@@ -847,6 +849,14 @@ def _run_samples(args, saved):
     return run_samples(args, saved, _cmd_run_once, _benchmark_roots(args))
 
 
+def _print_export(args: argparse.Namespace, rendered: str, *, end: str = "\n") -> None:
+    output = getattr(args, "output", None)
+    if output and getattr(args, "quiet", False):
+        print(f"Saved: {output}")
+    else:
+        sys.stdout.write(rendered + end)
+
+
 def cmd_trend(args):
     from aibenchmark_esw.metrics.trend import render_trend, trend_runs
     directories = [path for path in args.results if path.is_dir()]
@@ -862,7 +872,7 @@ def cmd_trend(args):
     rendered = render_trend(summary, args.format)
     if args.output:
         atomic_write_text(args.output, rendered)
-    print(rendered)
+    _print_export(args, rendered)
     return 3 if getattr(args, 'fail_on_regression', False) and any(
         run['regressions'] for group in summary['groups'] for run in group['runs']) else 0
 
@@ -950,7 +960,7 @@ def cmd_report(args: argparse.Namespace) -> int:
     except (OSError, ValueError, TypeError, KeyError) as error:
         print(f"Error: Invalid results file: {error}", file=sys.stderr)
         return 1
-    print(rendered)
+    _print_export(args, rendered)
     return 0
 
 
@@ -987,7 +997,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
     if args.format in ("csv", "csv-long"):
         for warning in comparison["warnings"]:
             print(f"Warning: {warning}", file=sys.stderr)
-    sys.stdout.write(rendered + ("" if rendered.endswith("\n") else "\n"))
+    _print_export(args, rendered, end="" if rendered.endswith("\n") else "\n")
     return 3 if regressions else 0
 
 
@@ -998,7 +1008,7 @@ def cmd_aggregate(args):
     rendered = render_aggregation(summary, args.format)
     if args.output:
         atomic_write_text(args.output, rendered)
-    sys.stdout.write(rendered + ("" if rendered.endswith("\n") else "\n"))
+    _print_export(args, rendered, end="" if rendered.endswith("\n") else "\n")
     return 0
 
 
