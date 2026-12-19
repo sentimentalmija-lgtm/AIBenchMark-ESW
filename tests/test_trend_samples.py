@@ -3,10 +3,14 @@ import csv
 import io
 import json
 import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from test_aggregation import fixture_report
 from test_collection_exports import collection
 
+from aibenchmark_esw import cli
 from aibenchmark_esw.metrics.trend import render_trend, trend_runs
 from aibenchmark_esw.sampling import sampling_statistics
 
@@ -23,6 +27,43 @@ def trend_collection(run_id, score, models, day):
 
 
 class TestTrendSamples(unittest.TestCase):
+    def test_directory_excludes_checkpoints_beside_collection_report(self):
+        samples = [fixture_report(100, 'first'), fixture_report(0, 'second')]
+        for index, sample in enumerate(samples, start=1):
+            sample['metadata']['created_at_utc'] = f'2026-10-01T00:00:0{index}Z'
+        report = collection(samples)
+        report['metadata']['created_at_utc'] = '2026-10-01T00:00:00Z'
+        parser = cli.build_parser()
+
+        def trend(*inputs):
+            args = parser.parse_args(['trend', '--results', *map(str, inputs),
+                                      '--format', 'json', '--fail-on-regression'])
+            with redirect_stdout(io.StringIO()) as stdout:
+                status = cli.cmd_trend(args)
+            return status, json.loads(stdout.getvalue())
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            wrapper = root / 'history' / 'collection.json'
+            sidecar = wrapper.with_name(wrapper.name + '.samples')
+            sidecar.mkdir(parents=True)
+            wrapper.write_text(json.dumps(report), encoding='utf-8')
+            checkpoints = []
+            for index, sample in enumerate(samples, start=1):
+                path = sidecar / f'sample-{index:04d}.json'
+                path.write_text(json.dumps(sample), encoding='utf-8')
+                checkpoints.append(path)
+
+            expected = trend(wrapper)
+            self.assertEqual(expected[0], 0)
+            row, = expected[1]['groups'][0]['runs']
+            self.assertEqual((row['sample_count'], row['task_attempts'], row['regressions']), (2, 2, []))
+            self.assertEqual(trend(root), expected)
+            self.assertEqual(trend(*checkpoints)[0], 3)
+
+            wrapper.unlink()
+            self.assertEqual(trend(root), trend(*checkpoints))
+
     def test_sample_count_changes_do_not_hide_score_regressions(self):
         old = trend_collection('old', 100, ['A', 'A'], 1)
         for count in (2, 3, 4):

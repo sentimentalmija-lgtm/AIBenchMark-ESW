@@ -875,14 +875,21 @@ def _print_export(args: argparse.Namespace, rendered: str, *, end: str = "\n") -
         sys.stdout.write(rendered + end)
 
 
+def _trend_directory_reports(directory):
+    from aibenchmark_esw.output_paths import input_files
+
+    paths = sorted(path for path in input_files([directory]) if path.suffix.lower() == ".json")
+    sidecars = {path.with_name(path.name + ".samples") for path in paths}
+    return [path for path in paths if sidecars.isdisjoint(path.parents)]
+
+
 def cmd_trend(args):
     from aibenchmark_esw.metrics.trend import render_trend, trend_runs
     directories = [path for path in args.results if path.is_dir()]
     validate_output_paths([args.output], protected_files=args.results,
                           protected_roots=_benchmark_roots(args) + directories)
-    from aibenchmark_esw.output_paths import input_files
     paths = [file for path in args.results for file in
-             (sorted(input_files([path])) if path.is_dir() else [path]) if file.suffix.lower() == ".json"]
+             (_trend_directory_reports(path) if path.is_dir() else [path]) if file.suffix.lower() == ".json"]
     if not paths:
         raise ValueError("Trend inputs contain no JSON reports")
     reports = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
