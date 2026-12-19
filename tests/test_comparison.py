@@ -116,6 +116,39 @@ class TestComparison(unittest.TestCase):
         self.assertIn(f"1.25 (1/{len(first['tasks'])} task attempts)", markdown)
         self.assertIn("Unknown", markdown)
 
+    def test_report_csv_shares_task_header_and_escapes_unmeasured_rows(self):
+        first = fixture_report(0, 'sample-1', '=model')
+        task = first['tasks'][0]
+        task['size_metrics']['measured'] = False
+        task['safety_metrics']['cppcheck_status'] = 'failed'
+        task['scores']['memory'] = 0
+        second = fixture_report(100, 'sample-2', '=model')
+        expected_header = next(csv.reader(io.StringIO(
+            render_comparison(compare_runs([fixture_report(model='a'), fixture_report(model='b')]), 'csv-long'))))
+        parser = cli.build_parser()
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / 'report.json'
+            output = Path(directory) / 'tasks.csv'
+            args = parser.parse_args(['report', '--results', str(source), '--format', 'csv',
+                                      '--output', str(output), '--quiet'])
+            source.write_text(json.dumps(first), encoding='utf-8')
+            with redirect_stdout(io.StringIO()) as stdout:
+                self.assertEqual(cli.cmd_report(args), 0)
+            self.assertEqual(stdout.getvalue(), f'Saved: {output}\n')
+            rows = csv.DictReader(io.StringIO(output.read_text(encoding='utf-8')))
+            self.assertEqual(rows.fieldnames, expected_header)
+            row, = rows
+            self.assertEqual((row['model'], row['scope'], row['task_id']), ("'=model", 'task', 'one'))
+            self.assertEqual((row['memory'], row['safety'], row['measured']), ('', '', 'False'))
+
+            source.write_text(json.dumps(collection([second, fixture_report(0, 'sample-3', '=model')])),
+                              encoding='utf-8')
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(cli.cmd_report(args), 0)
+            rows = list(csv.DictReader(io.StringIO(output.read_text(encoding='utf-8'))))
+            self.assertEqual([float(row['total']) for row in rows], [100, 0])
+            self.assertEqual([row['pass_at_1'] for row in rows], ['True', 'False'])
+
     def test_csv_round_trip_and_cli_output(self):
         first, second = self.report("one"), self.report("two")
         comparison = compare_runs([first, second])

@@ -1,5 +1,7 @@
 """Escape report labels and spreadsheet cells at the export boundary."""
+import csv
 import html
+import io
 import json
 
 
@@ -17,3 +19,14 @@ def csv_safe_row(row):
             return "'" + value
         return value
     return {key: cell(value) for key, value in row.items()}
+
+
+def render_task_csv_rows(rows):
+    fields = ("model", "scope", "group", "task_id", "tier", "category", "total",
+              "functional", "memory", "safety", "measured", "pass_at_1", "count",
+              "task_attempts", "mean_score", "pass_at_1_pct", "delta_vs_baseline")
+    stream = io.StringIO(newline="")
+    writer = csv.DictWriter(stream, fieldnames=fields, extrasaction="ignore", lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(csv_safe_row(row) for row in rows)
+    return stream.getvalue()

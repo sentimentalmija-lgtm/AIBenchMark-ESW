@@ -166,7 +166,7 @@ def build_parser() -> argparse.ArgumentParser:
     # Command: report
     report_p = subparsers.add_parser("report", help="Generate report from evaluation JSON")
     report_p.add_argument("--results", type=str, required=True, help="Path to results JSON file")
-    report_p.add_argument("--format", choices=["cli", "markdown", "junit", "html", "sarif", 'github-summary'], default="cli", help="Output format")
+    report_p.add_argument("--format", choices=["cli", "markdown", "csv", "junit", "html", "sarif", 'github-summary'], default="cli", help="Output format")
     report_p.add_argument('--source-root', type=Path, help='Repository root for verified SARIF candidate sources')
     report_p.add_argument('--source-mapping', type=Path, help='JSON mapping of task or task:sample IDs to persistent candidate paths')
     report_p.add_argument("--output", type=Path)
@@ -950,7 +950,7 @@ def cmd_report(args: argparse.Namespace) -> int:
         if "sampling" in data:
             render_metadata.update(sampling=data["sampling"], collection_generation_summary=data.get("generation_summary"))
         validate_output_paths([getattr(args, "output", None)], protected_files=[report_file], protected_roots=_benchmark_roots())
-        from aibenchmark_esw.metrics.exports import generate_sarif
+        from aibenchmark_esw.metrics.exports import generate_sarif, render_report_csv
         from aibenchmark_esw.metrics.github_summary import github_summary
         from aibenchmark_esw.metrics.junit import (
             collection_results,
@@ -972,6 +972,7 @@ def cmd_report(args: argparse.Namespace) -> int:
                                                    *(path for path in source_paths if path is not None)],
                                   protected_roots=_benchmark_roots())
         rendered = (github_summary(data) if args.format == 'github-summary' else
+                    render_report_csv(export_results, model_name, render_metadata) if args.format == "csv" else
                     generate_sarif(export_results, model_name, render_metadata,
                                    source_root=source_root,
                                    source_mapping=source_mapping) if args.format == "sarif" else

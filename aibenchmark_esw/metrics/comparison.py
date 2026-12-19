@@ -15,7 +15,11 @@ from aibenchmark_esw.metrics.measurements import (
 )
 from aibenchmark_esw.metrics.reporter import BenchmarkReporter
 from aibenchmark_esw.metrics.statistics import interval_text, score_statistics
-from aibenchmark_esw.metrics.text import csv_safe_row, markdown_text
+from aibenchmark_esw.metrics.text import (
+    csv_safe_row,
+    markdown_text,
+    render_task_csv_rows,
+)
 
 GENERATION_CONDITIONS = ("temperature", "max_tokens", "request_timeout_seconds",
                          "prompt_strategy", "review_turn", "system_prompt_sha256", "max_retries", "retry_backoff_seconds",
@@ -298,15 +302,10 @@ def render_comparison(comparison, format_name="markdown", *, baseline_model=None
         from aibenchmark_esw.metrics.exports import comparison_junit
         return comparison_junit(comparison, baseline_model, regression_threshold)
     if format_name == "csv-long":
-        stream = io.StringIO(newline="")
-        writer = csv.DictWriter(stream, fieldnames=["model", "scope", "group", "task_id", 'tier', 'category', "total", "functional", "memory",
-                                                   "safety", "measured", "pass_at_1", 'count', 'task_attempts', 'mean_score', 'pass_at_1_pct', 'delta_vs_baseline'],
-                                extrasaction="ignore", lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(csv_safe_row(dict(row, scope='task', group=row['task_id'])) for row in comparison['task_rows'])
         from aibenchmark_esw.metrics.groups import breakdown_rows
-        writer.writerows(csv_safe_row(row) for row in breakdown_rows(comparison['models']))
-        return stream.getvalue()
+        rows = [dict(row, scope='task', group=row['task_id']) for row in comparison['task_rows']]
+        rows.extend(breakdown_rows(comparison['models']))
+        return render_task_csv_rows(rows)
     if format_name == "csv":
         stream = io.StringIO(newline="")
         writer = csv.DictWriter(stream, fieldnames=list(comparison["models"][0]), lineterminator="\n")

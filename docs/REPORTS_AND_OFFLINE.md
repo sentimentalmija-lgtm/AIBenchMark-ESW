@@ -12,10 +12,15 @@ in-memory test output or replace the separate evaluation `error_log`.
 ```sh
 aibenchmark-esw report --results results/run.json --format html > report.html
 aibenchmark-esw report --results results/run.json --format sarif > findings.sarif
+aibenchmark-esw report --results results/run.json --format csv --output tasks.csv --quiet
 aibenchmark-esw compare --results results/a.json results/b.json --format html --output comparison.html
 aibenchmark-esw compare --results results/a.json results/b.json --format json --output comparison.json
 aibenchmark-esw aggregate --results results/repeat-1.json results/repeat-2.json --format html --output repeats.html
 ```
+
+Report CSV writes one row per task attempt and shares the column order of
+`compare --format csv-long`. Unmeasured dimensions and comparison-only
+columns are blank.
 
 Comparison JSON includes per-model and per-task results, tier and category
 breakdowns, paired statistics, the largest task gap, and warnings. Use

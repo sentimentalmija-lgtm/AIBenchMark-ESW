@@ -1,4 +1,4 @@
-"""Dependency-free, escaped offline HTML, SARIF and comparison JUnit exports."""
+"""Dependency-free, escaped offline CSV, HTML, SARIF and comparison JUnit exports."""
 
 import html
 import json
@@ -6,6 +6,27 @@ import math
 from xml.etree import ElementTree as ET
 
 from aibenchmark_esw.metrics.junit import _xml_identity, _xml_text
+from aibenchmark_esw.metrics.measurements import dimension_summary
+from aibenchmark_esw.metrics.reporter import BenchmarkReporter
+from aibenchmark_esw.metrics.text import render_task_csv_rows
+
+
+def render_report_csv(results, model_name, metadata):
+    categories = metadata.get("task_categories") or {}
+    rows = []
+    for result in results:
+        dimensions = dimension_summary([result])
+        rows.append({
+            "model": model_name, "scope": "task", "group": result.task_id,
+            "task_id": result.task_id, "tier": result.tier,
+            "category": categories.get(result.task_id, "Unknown (legacy report)"),
+            "total": round(result.scores.total_score, 6),
+            "functional": round(result.scores.functional_score, 6),
+            "memory": dimensions["memory"], "safety": dimensions["safety"],
+            "measured": dimensions["memory"] is not None,
+            "pass_at_1": BenchmarkReporter._all_tests_passed(result),
+        })
+    return render_task_csv_rows(rows)
 
 
 def _escape(value):
