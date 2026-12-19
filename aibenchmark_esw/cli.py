@@ -892,7 +892,26 @@ def cmd_trend(args):
              (_trend_directory_reports(path) if path.is_dir() else [path]) if file.suffix.lower() == ".json"]
     if not paths:
         raise ValueError("Trend inputs contain no JSON reports")
-    reports = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
+    explicit_files = set(args.results) - set(directories)
+    reports = []
+    for path in paths:
+        try:
+            report = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            raise ValueError(f"{path}: {error}") from error
+        try:
+            if not isinstance(report, dict) or "model_name" not in report:
+                raise ValueError("missing report model_name")
+            BenchmarkReporter.from_json_dict(report)
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError) as error:
+            message = f"{path}: not a benchmark report ({error})"
+            if path in explicit_files:
+                raise ValueError(message) from error
+            print(f"Warning: {message}", file=sys.stderr)
+        else:
+            reports.append(report)
+    if not reports:
+        raise ValueError("Trend found no report inputs")
     summary = trend_runs(reports, args.regression_threshold)
     rendered = render_trend(summary, args.format)
     if args.output:

@@ -10,6 +10,8 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace as N
 from unittest.mock import Mock, patch
 
+from test_aggregation import fixture_report
+
 from aibenchmark_esw import cli
 from aibenchmark_esw.dataset import DatasetLoader
 from aibenchmark_esw.metrics.reporter import BenchmarkReporter
@@ -25,6 +27,55 @@ class TestCLIBacklogWorkflows(unittest.TestCase):
             else:
                 status = getattr(cli, "cmd_" + args.command.replace("-", "_"))(args)
         return status, out.getvalue(), err.getvalue()
+
+    def test_trend_skips_unrelated_json_only_during_directory_discovery(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            dry_run = root / 'dry.json'
+            self.assertEqual(self.invoke(['run', '--model', 'baseline', '--tasks', 'tier1_crc16',
+                                          '--dry-run', '--output', str(dry_run)])[0], 0)
+            report_path = root / 'run.json'
+            report = fixture_report()
+            report['metadata']['created_at_utc'] = '2026-10-01T00:00:00Z'
+            report_path.write_text(json.dumps(report), encoding='utf-8')
+
+            def trend(*paths):
+                return subprocess.run([sys.executable, '-m', 'aibenchmark_esw.cli', 'trend',
+                                       '--format', 'json', '--fail-on-regression', '--results',
+                                       *map(str, paths)], capture_output=True, text=True)
+
+            explicit = trend(report_path)
+            self.assertEqual(explicit.returncode, 0, explicit.stderr)
+            mixed = trend(root)
+            self.assertEqual(mixed.returncode, 0, mixed.stderr)
+            self.assertEqual(mixed.stdout, explicit.stdout)
+            self.assertIn(f'Warning: {dry_run}: not a benchmark report', mixed.stderr)
+
+            named = trend(root, dry_run)
+            self.assertEqual(named.returncode, 1)
+            self.assertIn(f'Error: {dry_run}: not a benchmark report', named.stderr)
+            self.assertEqual(named.stdout, '')
+
+            lower_path = root / 'lower.json'
+            lower = fixture_report(0, 'run-2')
+            lower['metadata']['created_at_utc'] = '2026-10-02T00:00:00Z'
+            lower_path.write_text(json.dumps(lower), encoding='utf-8')
+            regression = trend(root)
+            self.assertEqual(regression.returncode, 3, regression.stderr)
+            rows = json.loads(regression.stdout)['groups'][0]['runs']
+            self.assertEqual(rows[1]['regressions'][0]['previous_run_id'], 'run-1')
+
+            report_path.unlink()
+            lower_path.unlink()
+            empty = trend(root)
+            self.assertEqual(empty.returncode, 1)
+            self.assertIn('no report inputs', empty.stderr)
+
+            broken = root / 'broken.json'
+            broken.write_text('{', encoding='utf-8')
+            malformed = trend(root)
+            self.assertEqual(malformed.returncode, 1)
+            self.assertIn(f'Error: {broken}:', malformed.stderr)
 
     def test_samples_have_distinct_identity_correct_pass_k_and_offline_exports(self):
         self.assertAlmostEqual(pass_at_k(5, 2, 2), 0.7)
