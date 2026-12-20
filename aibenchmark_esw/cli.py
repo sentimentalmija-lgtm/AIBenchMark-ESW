@@ -26,7 +26,7 @@ from aibenchmark_esw.metrics.junit import render_junit
 from aibenchmark_esw.metrics.reporter import BenchmarkReporter
 from aibenchmark_esw.metrics.text import csv_safe_row
 from aibenchmark_esw.models import TaskConfig
-from aibenchmark_esw.output_paths import validate_output_paths
+from aibenchmark_esw.output_paths import sample_checkpoint_roots, validate_output_paths
 from aibenchmark_esw.provenance import collect_run_metadata, text_sha256
 from aibenchmark_esw.reference_cache import ReferenceCache
 from aibenchmark_esw.report_io import atomic_write_json, atomic_write_text
@@ -887,7 +887,8 @@ def cmd_trend(args):
     from aibenchmark_esw.metrics.trend import render_trend, trend_runs
     directories = [path for path in args.results if path.is_dir()]
     validate_output_paths([args.output], protected_files=args.results,
-                          protected_roots=_benchmark_roots(args) + directories)
+                          protected_roots=_benchmark_roots(args) + directories +
+                          sample_checkpoint_roots(args.results, args.output))
     paths = [file for path in args.results for file in
              (_trend_directory_reports(path) if path.is_dir() else [path]) if file.suffix.lower() == ".json"]
     if not paths:
@@ -968,7 +969,9 @@ def cmd_report(args: argparse.Namespace) -> int:
         render_metadata = copy.deepcopy(data.get("metadata") or {})
         if "sampling" in data:
             render_metadata.update(sampling=data["sampling"], collection_generation_summary=data.get("generation_summary"))
-        validate_output_paths([getattr(args, "output", None)], protected_files=[report_file], protected_roots=_benchmark_roots())
+        output = getattr(args, "output", None)
+        protected_roots = _benchmark_roots() + sample_checkpoint_roots([report_file], output)
+        validate_output_paths([output], protected_files=[report_file], protected_roots=protected_roots)
         from aibenchmark_esw.metrics.exports import generate_sarif, render_report_csv
         from aibenchmark_esw.metrics.github_summary import github_summary
         from aibenchmark_esw.metrics.junit import (
@@ -989,7 +992,7 @@ def cmd_report(args: argparse.Namespace) -> int:
             validate_output_paths([getattr(args, 'output', None)],
                                   protected_files=[report_file, *([mapping_file] if mapping_file else []),
                                                    *(path for path in source_paths if path is not None)],
-                                  protected_roots=_benchmark_roots())
+                                  protected_roots=protected_roots)
         rendered = (github_summary(data) if args.format == 'github-summary' else
                     render_report_csv(export_results, model_name, render_metadata) if args.format == "csv" else
                     generate_sarif(export_results, model_name, render_metadata,
@@ -1025,7 +1028,8 @@ def cmd_validate_report(args):
 
 def cmd_compare(args: argparse.Namespace) -> int:
     try:
-        validate_output_paths([args.output], protected_files=args.results, protected_roots=_benchmark_roots(args))
+        validate_output_paths([args.output], protected_files=args.results,
+                              protected_roots=_benchmark_roots(args) + sample_checkpoint_roots(args.results, args.output))
         reports = [json.loads(Path(path).read_text(encoding="utf-8")) for path in args.results]
         comparison = compare_runs(reports)
         from aibenchmark_esw.metrics.comparison import comparison_regressions
@@ -1047,7 +1051,8 @@ def cmd_compare(args: argparse.Namespace) -> int:
 
 
 def cmd_aggregate(args):
-    validate_output_paths([args.output], protected_files=args.results, protected_roots=_benchmark_roots(args))
+    validate_output_paths([args.output], protected_files=args.results,
+                          protected_roots=_benchmark_roots(args) + sample_checkpoint_roots(args.results, args.output))
     reports = [json.loads(Path(path).read_text(encoding="utf-8")) for path in args.results]
     summary = aggregate_runs(reports)
     rendered = render_aggregation(summary, args.format)

@@ -30,6 +30,27 @@ def input_files(roots):
             raise ValueError(f"Cannot validate protected input directory {root}: {error}") from error
 
 
+def sample_checkpoint_roots(report_paths, output):
+    """Protect the checkpoint directories paired with saved report inputs."""
+    if output is None:
+        return []
+    roots = set()
+    for report in map(Path, report_paths):
+        if not report.is_dir():
+            for path in (report, report.resolve()):
+                roots.add(path.with_name(path.name + '.samples'))
+    # An export may also target a paired checkpoint directory belonging to a
+    # report that was not selected for this command (e.g. comparing two runs).
+    target = Path(output)
+    for path in (target.absolute(), target.resolve()):
+        for parent in path.parents:
+            if parent.name.lower().endswith('.samples') and len(parent.name) > len('.samples'):
+                wrapper = parent.with_name(parent.name[:-len('.samples')])
+                if wrapper.is_file():
+                    roots.add(parent)
+    return sorted(roots)
+
+
 def validate_output_paths(outputs, protected_files=(), protected_roots=()):
     """Reject path/alias collisions before writing any outputs.
 

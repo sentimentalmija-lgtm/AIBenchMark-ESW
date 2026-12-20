@@ -18,6 +18,10 @@ aibenchmark-esw compare --results results/a.json results/b.json --format json --
 aibenchmark-esw aggregate --results results/repeat-1.json results/repeat-2.json --format html --output repeats.html
 ```
 
+`report`, `compare`, `aggregate`, and `trend` reject output destinations in
+the `.samples/` directories paired with saved report inputs, including aliases
+of existing checkpoints. Keep exports outside these checkpoint directories.
+
 Report CSV writes one row per task attempt and shares the column order of
 `compare --format csv-long`. Unmeasured dimensions and comparison-only
 columns are blank.
