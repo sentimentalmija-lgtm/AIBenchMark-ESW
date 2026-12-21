@@ -7,12 +7,74 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from test_aggregation import fixture_report
+from test_collection_exports import collection
+
 from aibenchmark_esw import cli
 from aibenchmark_esw.dataset import DatasetLoader
 from aibenchmark_esw.output_paths import validate_output_paths
 
 
 class TestOutputPaths(unittest.TestCase):
+    def test_offline_exports_protect_collection_sample_checkpoints(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            wrapper = root / 'collection.json'
+            samples = [fixture_report(100, 'first'), fixture_report(100, 'second')]
+            for index, sample in enumerate(samples):
+                sample['metadata']['created_at_utc'] = f'2026-10-01T00:00:0{index}Z'
+            wrapper.write_text(json.dumps(collection(samples)), encoding='utf-8')
+            sidecar = wrapper.with_name(wrapper.name + '.samples')
+            sidecar.mkdir()
+            checkpoint = sidecar / 'sample-0001.json'
+            checkpoint.write_text(json.dumps(samples[0]), encoding='utf-8')
+            original = checkpoint.read_bytes()
+            other = root / 'other.json'
+            other.write_text(json.dumps(fixture_report(100, 'other', 'other-model')), encoding='utf-8')
+            standalone = root / 'standalone.json'
+            standalone.write_text(json.dumps(samples[0]), encoding='utf-8')
+            alias = root / 'linked.md'
+            os.link(checkpoint, alias)
+            outputs = [checkpoint, alias, sidecar / 'new' / 'report.md']
+            symlink = root / 'linked-directory'
+            try:
+                symlink.symlink_to(sidecar, target_is_directory=True)
+            except OSError:
+                pass
+            else:
+                outputs.append(symlink / 'sample-0001.json')
+            for command in ('report', 'compare', 'aggregate', 'trend'):
+                inputs = [wrapper, other] if command == 'compare' else [wrapper]
+                for output in outputs:
+                    with self.subTest(command=command, output=output):
+                        args = [command, '--results', *map(str, inputs), '--format',
+                                'junit' if command == 'report' else 'markdown', '--output', str(output)]
+                        with patch('sys.argv', ['aibenchmark-esw', *args]), redirect_stdout(io.StringIO()), \
+                                redirect_stderr(io.StringIO()) as errors:
+                            with self.assertRaises(SystemExit) as status:
+                                cli.main()
+                        self.assertEqual(status.exception.code, 1)
+                        self.assertIn('would overwrite', errors.getvalue())
+                        self.assertEqual(checkpoint.read_bytes(), original)
+                        self.assertEqual(alias.read_bytes(), original)
+                        self.assertFalse((sidecar / 'new').exists())
+
+            # Comparing standalone runs must also reject a destination within
+            # an existing collection's paired checkpoint directory.
+            args = cli.build_parser().parse_args(['compare', '--results', str(standalone), str(other),
+                                                  '--output', str(checkpoint)])
+            with redirect_stderr(io.StringIO()) as errors:
+                self.assertEqual(cli.cmd_compare(args), 1)
+            self.assertIn('would overwrite', errors.getvalue())
+            self.assertEqual(checkpoint.read_bytes(), original)
+
+            export = root / 'report.xml'
+            args = cli.build_parser().parse_args(['report', '--results', str(wrapper), '--format', 'junit',
+                                                  '--output', str(export)])
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(cli.cmd_report(args), 0)
+            self.assertTrue(export.is_file())
+
     def test_eval_cannot_replace_its_source_or_hard_link(self):
         with TemporaryDirectory() as directory:
             source = Path(directory) / "candidate.c"
