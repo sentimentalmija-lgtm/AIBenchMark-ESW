@@ -123,6 +123,7 @@ class TestPairedGroupedSarif(unittest.TestCase):
         result.safety_metrics.findings = [dict(rule_id='probe', engine='builtin', severity='warning', message='diagnostic', file='candidate.c', line=2, source_origin='candidate')]
         source = 'int answer(void){\nreturn 0;\n}\n'
         result.provenance = {'candidate_sha256': text_sha256(source), 'sample_run_id': 'first'}
+        result.provenance['candidate_inputs'] = ['candidate.c']
         second = copy.deepcopy(result)
         second.provenance['sample_run_id'] = 'second'
         with TemporaryDirectory() as directory:
