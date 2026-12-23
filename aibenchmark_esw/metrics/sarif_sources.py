@@ -8,19 +8,24 @@ from aibenchmark_esw.provenance import text_sha256
 
 
 def _candidate_finding(finding, provenance, path, root):
-    """Use analyzer identity or an exact path; legacy basenames are ambiguous."""
+    """Require file identity even when the analyzer labels a finding as candidate."""
     origin = finding.get('source_origin')
-    if origin is not None:
-        return origin == 'candidate'
-    reported = Path(finding['file'])
-    if not finding['file'] or (not reported.is_absolute() and reported.parent == Path('.')):
+    filename = finding.get('file')
+    if origin not in (None, 'candidate') or not filename:
         return False
-    reported = (root / reported).resolve()
+    reported = Path(filename)
+    if origin is None and reported.parent == Path('.'):
+        return False
+    # Temporary compiler inputs may no longer exist on the exporting machine.
+    inputs = provenance.get('candidate_inputs', [])
+    if origin == 'candidate' and isinstance(inputs, list) and filename in inputs:
+        return True
     original = provenance.get('candidate_source')
-    identities = [path]
-    if original:
-        identities.append((root / Path(original)).resolve())
-    return reported in identities
+    try:
+        resolved = (root / reported).resolve()
+        return resolved == path or bool(original and resolved == (root / original).resolve())
+    except (OSError, RuntimeError, ValueError):
+        return False
 
 
 def resolve_sarif_sources(results, *, source_root=None, source_mapping=None):

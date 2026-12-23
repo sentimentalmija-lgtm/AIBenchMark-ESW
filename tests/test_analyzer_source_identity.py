@@ -58,7 +58,8 @@ class TestAnalyzerSourceIdentity(unittest.TestCase):
                                  ['candidate', 'other', 'unknown'])
                 result = BenchmarkReporter.from_json_dict(fixture_report())[0]
                 result.safety_metrics.findings = metrics.findings
-                result.provenance = {'candidate_sha256': text_sha256(source.read_text())}
+                result.provenance = {'candidate_sha256': text_sha256(source.read_text()),
+                                     'candidate_inputs': ['/workspace/candidate.c']}
                 entries = json.loads(generate_sarif([result], source_root=source.parent,
                     source_mapping={result.task_id: source.name}))['runs'][0]['results']
                 self.assertEqual(['locations' in entry for entry in entries], [True, False, False])
@@ -161,8 +162,10 @@ class TestAnalyzerSourceIdentity(unittest.TestCase):
             ('api.h', 40, None, False),
             ('include/candidate.c', 1, None, False),
             ('candidate.c', 1, None, False),
-            ('temporary.c', 1, 'candidate', True),
-            ('temporary.c', 2, 'candidate', False),
+            ('temporary.c', 1, 'candidate', False),
+            ('include/candidate.c', 1, 'candidate', False),
+            ('candidate.c', 1, 'candidate', True),
+            ('candidate.c', 2, 'candidate', False),
             ('api.h', 1, 'other', False),
         ]
         with TemporaryDirectory() as directory:
@@ -181,14 +184,33 @@ class TestAnalyzerSourceIdentity(unittest.TestCase):
                     if not located:
                         self.assertTrue(entry['properties']['mapping_diagnostic'])
 
+    def test_same_line_header_claim_does_not_merge_with_candidate(self):
+        result = BenchmarkReporter.from_json_dict(fixture_report())[0]
+        source = 'int candidate;\n'
+        result.provenance = {'candidate_sha256': text_sha256(source), 'candidate_source': 'original.c'}
+        base = dict(rule_id='probe', engine='builtin', severity='warning', line=1,
+                    source_origin='candidate', message='probe')
+        result.safety_metrics.findings = [dict(base, file=name) for name in ('candidate.h', 'original.c')]
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'candidate.c').write_text(source)
+            entries = json.loads(generate_sarif([result], source_root=root,
+                source_mapping={result.task_id: 'candidate.c'}))['runs'][0]['results']
+        header, candidate = entries
+        self.assertNotIn('locations', header)
+        self.assertNotIn('partialFingerprints', header)
+        self.assertTrue(header['properties']['mapping_diagnostic'])
+        self.assertEqual(candidate['properties']['source_mapping'], 'verified')
+        self.assertEqual(candidate['locations'][0]['physicalLocation']['region']['startLine'], 1)
+
     def test_distinct_messages_and_header_paths_are_not_collapsed(self):
         result = BenchmarkReporter.from_json_dict(fixture_report())[0]
         source = 'int candidate;\n'
         result.provenance = {'candidate_sha256': text_sha256(source)}
         base = dict(rule_id='probe', engine='cppcheck', severity='warning', line=1)
         result.safety_metrics.findings = [
-            dict(base, file='temporary.c', source_origin='candidate', message='first'),
-            dict(base, file='temporary.c', source_origin='candidate', message='second'),
+            dict(base, file='candidate.c', source_origin='candidate', message='first'),
+            dict(base, file='candidate.c', source_origin='candidate', message='second'),
             dict(base, file='include/a.h', source_origin='other', message='header'),
             dict(base, file='other/a.h', source_origin='other', message='header'),
         ]
