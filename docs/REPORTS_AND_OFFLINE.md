@@ -58,6 +58,16 @@ Sources normally use `<task_id>.c`, matching `run --save-solutions`. A `<task_id
 
 Replay uses the shared reference-validation and grading pipeline. Compiler, target, analyzer, execution limits, and external `--tasks-root` options produce fresh grading provenance and a fresh run ID. `metadata.run_mode` is `replay`; `origin_run_id` and each task's `origin_generation` and `origin_provenance` retain the source generation evidence. Replay has no new generation usage or spend. Its JSON is checkpointed atomically after each completed task, including an interrupted state if stopped.
 
+For each declared k, `aggregate` averages unbiased Pass@k probabilities equally
+across complete collections that declare it, then averages across tasks for the
+group. Each `pass_at_k` entry records the mean, contributing collection count
+(`collections`) and total completed samples per task (`n`). CSV appends JSON
+fields `pass_k`, `pass_at_k`, `task_pass_at_k` and `pass_k_warnings`.
+Different k lists trigger a warning. Standalone runs and collections split
+across model groups still count toward single-attempt metrics but are excluded
+from Pass@k. Standalone-only groups report
+"Pass@k unavailable: no sampling collections".
+
 Replay evaluates fixed candidates; it is not another independent generation sample. `aggregate` rejects replay reports. Use `compare` to examine grading changes when conditions are compatible, or `trend` to retain separate compatibility groups when the evaluator, dataset, or toolchain changes.
 
 ## Chronological compatible histories
