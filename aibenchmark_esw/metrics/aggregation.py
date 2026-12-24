@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 from collections import defaultdict
+from statistics import mean
 
 from aibenchmark_esw.metrics.comparison import compare_runs, generation_conditions
 from aibenchmark_esw.metrics.measurements import (
@@ -19,6 +20,53 @@ from aibenchmark_esw.metrics.statistics import interval_text, score_statistics
 from aibenchmark_esw.metrics.text import csv_safe_row, markdown_text
 
 
+def _add_pass_k(group, collections):
+    from aibenchmark_esw.sampling import sampling_statistics
+
+    warnings = group["pass_k_warnings"] = []
+    run_ids = set(group["run_ids"])
+    by_k = defaultdict(list)
+    attempts = defaultdict(int)
+    declarations = set()
+    covered = 0
+    for ids, report in collections:
+        overlap = ids & run_ids
+        if not overlap:
+            continue
+        covered += len(overlap)
+        if overlap != ids:
+            warnings.append("Pass@k excludes a collection split across model groups.")
+            continue
+        ks = report["sampling"].get("pass_k", [1])
+        declarations.add(tuple(sorted(ks)))
+        stats = sampling_statistics(report["samples"], ks)
+        for k in ks:
+            by_k[k].append(stats)
+            attempts[k] += len(ids)
+
+    if not covered:
+        warnings.append(f"{group['model']}: Pass@k unavailable: no sampling collections")
+    elif covered < len(run_ids):
+        warnings.append("Pass@k excludes standalone runs.")
+    if len(declarations) > 1:
+        warnings.append("Collections declare different pass_k values. Each k uses only collections declaring it.")
+
+    group["pass_k"] = sorted(by_k)
+    group["pass_at_k"] = {}
+    for task in group["task_success"]:
+        task["pass_at_k"] = {}
+    for k in group["pass_k"]:
+        contributors = by_k[k]
+        key = str(k)
+        counts = {"collections": len(contributors), "n": attempts[k]}
+        means = []
+        for task in group["task_success"]:
+            value = mean(c[task["task_id"]]["pass_at_k"][key] for c in contributors)
+            task["pass_at_k"][key] = dict(counts, mean=value)
+            means.append(value)
+        group["pass_at_k"][key] = dict(counts, mean=mean(means))
+
+
 def aggregate_runs(reports):
     """Group complete, identified runs by requested/resolved model and settings.
 
@@ -28,11 +76,13 @@ def aggregate_runs(reports):
     if not reports:
         raise ValueError("Aggregation requires at least one report")
     expanded = []
+    collections = []
     for report in reports:
         if "samples" in report:
             BenchmarkReporter.from_json_dict(report)
             if (report.get("metadata") or {}).get("run_status") != "completed":
                 raise ValueError("Aggregation requires completed sampling collections")
+            collections.append(({sample["metadata"].get("run_id") for sample in report["samples"]}, report))
             expanded.extend(report["samples"])
         else:
             expanded.append(report)
@@ -134,6 +184,8 @@ def aggregate_runs(reports):
             "generation_seconds": round(sum(durations), 6) if durations else None,
             "duration_tasks": len(durations), "task_attempts": count * len(task_passes),
         })
+        _add_pass_k(rows[-1], collections)
+        warnings.extend(rows[-1]["pass_k_warnings"])
         rows[-1].update(measurement_summary([result for _, results in samples for result in results]))
         coverage = dimension_summary([result for _, results in samples for result in results])
         rows[-1].update({key: coverage[key] for key in ('memory_measured_attempts', 'safety_measured_attempts')})
@@ -161,6 +213,7 @@ def render_aggregation(summary, format_name="markdown"):
         fields += [dimension + '_mean_ci95_' + bound for dimension in ('score','functional','memory','safety','pass_at_1_pct') for bound in ('lower','upper')]
         fields += [dimension + '_' + name for dimension in ('score','functional','memory','safety','pass_at_1_pct')
                    for name in ('contributing_runs', 'excluded_runs')]
+        fields += ["pass_k", "pass_at_k", "task_pass_at_k", "pass_k_warnings"]
         writer = csv.DictWriter(stream, fieldnames=fields, lineterminator="\n")
         writer.writeheader()
         for group in summary["groups"]:
@@ -174,6 +227,10 @@ def render_aggregation(summary, format_name="markdown"):
                 interval = stats['mean_ci95_approx']
                 for bound in ('lower','upper'):
                     row[key + '_mean_ci95_' + bound] = interval[bound] if interval else None
+            row["pass_k"] = json.dumps(group["pass_k"])
+            row["pass_at_k"] = json.dumps(group["pass_at_k"])
+            row["task_pass_at_k"] = json.dumps({t["task_id"]: t["pass_at_k"] for t in group["task_success"]})
+            row["pass_k_warnings"] = json.dumps(group["pass_k_warnings"])
             writer.writerow(csv_safe_row(row))
         return stream.getvalue()
     if format_name not in ("markdown", "cli"):
@@ -216,4 +273,9 @@ def render_aggregation(summary, format_name="markdown"):
         for task in group["task_success"]:
             label = markdown_text(task['task_id'])
             lines.append(f"| {label} | {task['passed_runs']}/{task['runs']} | {task['pass_rate_pct']:.2f} |")
+        for k, estimate in group["pass_at_k"].items():
+            lines += ["", f"Mean Pass@{k}: {estimate['mean']:.2%} "
+                      f"({estimate['collections']} collections, n={estimate['n']})", ""]
+            for task in group["task_success"]:
+                lines.append(f"- {markdown_text(task['task_id'])}: {task['pass_at_k'][k]['mean']:.2%}")
     return "\n".join(lines)
