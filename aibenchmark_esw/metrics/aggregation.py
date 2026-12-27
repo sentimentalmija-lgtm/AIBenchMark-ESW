@@ -26,7 +26,7 @@ def _add_pass_k(group, collections):
     warnings = group["pass_k_warnings"] = []
     run_ids = set(group["run_ids"])
     by_k = defaultdict(list)
-    attempts = defaultdict(int)
+    attempts: defaultdict[int, int] = defaultdict(int)
     declarations = set()
     covered = 0
     for ids, report in collections:
