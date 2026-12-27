@@ -32,7 +32,7 @@ breakdowns, paired statistics, the largest task gap, and warnings. Use
 
 HTML is one standalone file with embedded CSS and JavaScript. It supports text, status, tier, category, and minimum-score filtering; sortable columns; dimensional and memory budget meters; and expandable diagnostics, generation evidence, findings, and provenance. Category filtering uses recorded `metadata.task_categories`; legacy reports show unknown categories. Report text is escaped, and the file needs no external assets or network requests.
 
-SARIF exports structured built-in, compiler, and cppcheck findings as SARIF 2.1.0 rules and results. Positive source lines become location regions; findings without a line retain the file location. Comparison JUnit uses one testcase per model/task pair and fails a testcase only when its score falls below the selected baseline by more than the threshold:
+SARIF exports structured built-in, compiler, and cppcheck findings as SARIF 2.1.0 rules and results. Verified locations require a matching candidate hash and a finding path that identifies the mapped file, the original source, or a recorded evaluator input. The candidate origin label alone is insufficient. Older reports with unrecorded temporary paths retain diagnostics without locations or location fingerprints. Positive source lines become location regions. Findings without a line retain the verified file location. Comparison JUnit uses one testcase per model/task pair and fails a testcase only when its score falls below the selected baseline by more than the threshold:
 
 ```sh
 aibenchmark-esw compare --results results/baseline.json results/candidate.json \

@@ -20,7 +20,7 @@ def candidate_report(candidate, run_id):
         candidate_sha256=text_sha256(candidate.read_text(encoding='utf-8')))
     task['safety_metrics'].update(warning_count=1, findings=[dict(
         rule_id='probe', engine='builtin', severity='warning', message='diagnostic',
-        file='candidate.c', line=1, source_origin='candidate')])
+        file=candidate.name, line=1, source_origin='candidate')])
     task['scores'].update(safety=97, total=99.4)
     report['overall_score'] = 99.4
     return report

@@ -110,6 +110,14 @@ def evaluate_task(task: TaskConfig, solution_code: str, reference_code: Optional
             safety.violations.extend(finding["message"] for finding in findings)
         scores = BenchmarkScorer.calculate_scores(task, comp, tests, size, safety)
 
+    provenance: dict = {"reference_cache_hit": cache_hit}
+    if safety.findings:
+        inputs = [str(source), str(work_dir / "candidate" / "candidate.c")]
+        if getattr(getattr(executor, "containment", None), "mode", None) in ("container", "bwrap"):
+            inputs.append("/workspace/candidate.c")
+        reported = {finding.get("file") for finding in safety.findings}
+        provenance["candidate_inputs"] = [name for name in inputs if name in reported]
+
     candidate_elapsed = max(0.0, time.perf_counter() - start - reference_elapsed)
     return TaskEvaluationResult(
         task.id, task.tier, model_name, comp.success, tests, size, safety, scores,
@@ -118,7 +126,7 @@ def evaluate_task(task: TaskConfig, solution_code: str, reference_code: Optional
         effective_standard=comp.effective_standard,
         limits=task.limits, candidate_time_sec=candidate_elapsed,
         reference_validation_time_sec=reference_elapsed,
-        provenance={"reference_cache_hit": cache_hit},
+        provenance=provenance,
         footprint_target=executor.cross.target if executor.cross is not None else "host",
         stack_usage=stack,
     )

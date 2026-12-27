@@ -66,7 +66,12 @@ class TestCompilerStageDedup(unittest.TestCase):
                        message='unused variable', line=2, file='/tests/candidate.c', source_origin='candidate')
         other = dict(warning, file='/objects/candidate.c', message=object_message, rule_id=object_rule)
         executor = Mock(warnings=True, stack_usage=False, cross=None)
-        executor.compile_and_test.return_value = (
+        def compile_and_test(task, code, directory):
+            warning['file'] = str(directory / 'candidate.c')
+            return compilation
+
+        executor.compile_and_test.side_effect = compile_and_test
+        compilation = (
             CompilationResult(True, '', effective_standard='c99', findings=[warning]),
             TestResult(total_tests=1, passed_tests=1, passed=True, completed=True, returncode=0))
         executor.compile_object.return_value = CompilationResult(True, '', binary_path=Path('object.o'), findings=[other])
@@ -80,6 +85,7 @@ class TestCompilerStageDedup(unittest.TestCase):
 
     def test_repeated_candidate_warning_is_penalized_once_and_keeps_both_paths(self):
         result, warning, other = self.evaluate()
+        self.assertEqual(result.provenance['candidate_inputs'], [warning['file']])
         self.assertEqual(result.safety_metrics.warning_count, 1)
         self.assertEqual(result.scores.safety_score, 97)
         self.assertEqual(result.scores.total_score, 99.4)
