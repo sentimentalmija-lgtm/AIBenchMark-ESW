@@ -12,6 +12,7 @@ from aibenchmark_esw.sandbox.process_runner import (
     ExecutionCancelled,
     ExecutionCleanupError,
     OutputLimitExceeded,
+    compiler_environment,
     run_bounded,
 )
 from aibenchmark_esw.targets import supported_target
@@ -73,7 +74,8 @@ class CrossCompiler:
                    str(task.task_dir.resolve() / "include"), "-c", str(source), "-o", str(output)]
         try:
             runner = self.runner or run_bounded
-            result = runner(command, cwd=output.parent, timeout=self.timeout,
+            result = runner(command, env=None if self.runner else compiler_environment(),
+                            cwd=output.parent, timeout=self.timeout,
                             max_output_bytes=self.max_output_bytes, isolation=self.isolation,
                             memory_limit_bytes=self.memory_limit_bytes, cancel_event=self.cancel_event)
             log = result.stdout.decode(locale.getpreferredencoding(False), errors="backslashreplace")

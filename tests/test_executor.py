@@ -23,6 +23,30 @@ class TestExecutionSandbox(unittest.TestCase):
         return (f"{records}\n{len(statuses)} Tests {failures} Failures {ignored} Ignored\n"
                 "AIBenchMark-ESW:fixture:END\n")
 
+    def test_compile_filters_ambient_include_paths(self):
+        task = self.loader.get_task("tier1_q15_math")
+        source = self.loader.get_reference_solution(task.id)
+        with TemporaryDirectory() as directory, \
+                patch.dict(os.environ, CPATH="external", C_INCLUDE_PATH="other", CL="/Iexternal"), \
+                patch("aibenchmark_esw.sandbox.executor.run_bounded") as runner:
+            runner.return_value.stdout = b""
+            self.sandbox.compile_object(task, source, Path(directory))
+            env = runner.call_args.kwargs["env"]
+            self.assertTrue({"CPATH", "C_INCLUDE_PATH", "CL"}.isdisjoint(env))
+            self.assertEqual(env["PATH"], os.environ["PATH"])
+            self.assertEqual(os.environ["CPATH"], "external")
+            self.assertEqual(self.sandbox.execution_settings()["compiler_environment"], "filtered-includes-v1")
+
+    def test_reference_ignores_shadow_stdint(self):
+        task = self.loader.get_task("tier1_q15_math")
+        source = self.loader.get_reference_solution(task.id)
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "stdint.h").write_text("#error ambient header\n", encoding="ascii")
+            with patch.dict(os.environ, CPATH=directory, C_INCLUDE_PATH=directory):
+                result = self.sandbox.compile_object(task, source, root / "build")
+            self.assertTrue(result.success, result.output)
+
     def test_compile_and_pass_reference(self):
         task = self.loader.get_task("tier1_crc16")
         self.assertIsNotNone(task)

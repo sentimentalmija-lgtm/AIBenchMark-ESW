@@ -20,6 +20,15 @@ sampling can still vary; recording settings does not guarantee identical outputs
 
 ## What a report records
 
+Native compilation and static analysis strip CPATH, C_INCLUDE_PATH,
+CPLUS_INCLUDE_PATH, OBJC_INCLUDE_PATH, OBJCPLUS_INCLUDE_PATH,
+CCC_OVERRIDE_OPTIONS, CL and _CL_ from child environments. Reports record
+the policy in execution_settings.compiler_environment for comparison and
+resume checks. Contained builds retain their separate environment policy.
+Keep the installed toolchain and SDK fixed across runs. System headers and
+MSVC's required INCLUDE directories are still toolchain inputs and their
+contents are not hashed.
+
 Schema version 2 includes UTC time, package/Python/host versions, compiler
 identity/version and optimization, source revision when available, task
 selection, and generation settings. Task fingerprints cover effective task
