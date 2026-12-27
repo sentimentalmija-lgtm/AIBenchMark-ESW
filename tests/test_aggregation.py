@@ -50,7 +50,45 @@ def fixture_report(score=100, run_id="run-1", model="provider/alias"):
     return report
 
 
+def collection(prefix, scores, ks):
+    samples = [fixture_report(score, f"{prefix}-{i}") for i, score in enumerate(scores)]
+    wrapper = copy.deepcopy(samples[0])
+    wrapper["metadata"]["run_id"] = prefix
+    wrapper["samples"] = samples
+    wrapper["sampling"] = {"requested": len(samples), "completed": len(samples), "pending": [], "pass_k": ks}
+    return wrapper
+
+
 class TestAggregation(unittest.TestCase):
+    def test_collection_pass_k_exports(self):
+        summary = aggregate_runs([collection("a", [100, 0, 0], [1, 3])])
+        group = json.loads(render_aggregation(summary, "json"))["groups"][0]
+        self.assertEqual(group["pass_k"], [1, 3])
+        self.assertAlmostEqual(group["pass_at_k"]["1"]["mean"], 1 / 3)
+        self.assertEqual(group["task_success"][0]["pass_at_k"]["3"], {"mean": 1, "collections": 1, "n": 3})
+        row = next(csv.DictReader(io.StringIO(render_aggregation(summary, "csv"))))
+        self.assertEqual(json.loads(row["pass_at_k"]), group["pass_at_k"])
+        self.assertEqual(json.loads(row["task_pass_at_k"])["one"], group["task_success"][0]["pass_at_k"])
+        self.assertIn("Pass@3", render_aggregation(summary))
+        self.assertIn("pass_at_k", render_aggregation(summary, "html"))
+
+    def test_pass_k_weights_collections_equally_and_excludes_standalone_runs(self):
+        summary = aggregate_runs([collection("a", [100, 100], [1, 2]),
+                                  collection("b", [0, 0, 0], [1, 3]), fixture_report()])
+        group = summary["groups"][0]
+        self.assertEqual(group["runs"], 6)
+        self.assertEqual(group["pass_at_k"]["1"], {"mean": 0.5, "collections": 2, "n": 5})
+        self.assertEqual(group["pass_at_k"]["2"]["collections"], 1)
+        self.assertEqual(group["pass_at_k"]["3"]["mean"], 0)
+        self.assertIn("different pass_k", str(summary["warnings"]))
+        self.assertIn("standalone", str(summary["warnings"]))
+
+    def test_no_sampling_collections(self):
+        summary = aggregate_runs([fixture_report()])
+        self.assertEqual(summary["groups"][0]["pass_at_k"], {})
+        self.assertIn("Pass@k unavailable: no sampling collections", render_aggregation(summary))
+
+
     def test_adaptive_repairs_with_same_model_group_across_runs(self):
         first, second = fixture_report(100), fixture_report(0, 'run-2')
         for report, turns in ((first, 1), (second, 2)):
