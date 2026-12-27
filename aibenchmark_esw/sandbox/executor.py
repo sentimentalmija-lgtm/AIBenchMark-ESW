@@ -18,6 +18,7 @@ from aibenchmark_esw.sandbox.process_runner import (
     ExecutionCancelled,
     ExecutionCleanupError,
     OutputLimitExceeded,
+    compiler_environment,
     run_bounded,
 )
 
@@ -170,6 +171,7 @@ class ExecutionSandbox:
                 "compiler_warnings": self.warnings, "warning_flags": self.warning_flags(),
                 "stack_usage": self.stack_usage,
                 "containment": self.containment.settings() if self.containment else None,
+                "compiler_environment": "filtered-includes-v1" if not self.containment else "contained",
                 "candidate_environment": "minimal-v1",
                 "oracle_policy": "private-unity-state-v1",
                 "hardening": {"policy": self.hardening, "compile_flags": self.hardening_flags(True),
@@ -258,7 +260,8 @@ class ExecutionSandbox:
             if object_only:
                 cmd += self.stack_usage_flags() if stack_flags is None else list(stack_flags)
             runner = self._run_contained if self.containment else run_bounded
-            proc = runner(cmd, timeout=self.compile_timeout_seconds, max_output_bytes=self.max_output_bytes,
+            proc = runner(cmd, env=None if self.containment else compiler_environment(),
+                          timeout=self.compile_timeout_seconds, max_output_bytes=self.max_output_bytes,
                           cwd=str(output.parent), isolation=self.isolation,
                           memory_limit_bytes=self.memory_limit_bytes, cancel_event=self.cancel_event)
             log = proc.stdout.decode(locale.getpreferredencoding(False), errors="backslashreplace")

@@ -8,7 +8,7 @@ from typing import Optional
 
 from aibenchmark_esw.models import StaticSafetyMetrics
 from aibenchmark_esw.sandbox.c_source import code_tokens, mask_noncode, original_line
-from aibenchmark_esw.sandbox.process_runner import run_bounded
+from aibenchmark_esw.sandbox.process_runner import compiler_environment, run_bounded
 
 
 def _balanced_end(text, start, opening="{", closing="}"):
@@ -128,7 +128,8 @@ class StaticAnalyzer:
                 cmd += ["-I", str(directory)]
             cmd.append(str(source_path.resolve()))
             runner = executor._run_contained if executor and executor.containment else run_bounded
-            proc = runner(cmd, timeout=self.timeout_seconds, max_output_bytes=self.max_output_bytes,
+            proc = runner(cmd, env=None if executor and executor.containment else compiler_environment(),
+                          timeout=self.timeout_seconds, max_output_bytes=self.max_output_bytes,
                           cwd=str(source_path.parent), isolation="process",
                           memory_limit_bytes=536870912,
                           cancel_event=getattr(executor, "cancel_event", None))

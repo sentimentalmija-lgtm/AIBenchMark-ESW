@@ -240,6 +240,15 @@ class _WindowsJob:
                 self.handle = None
 
 
+def compiler_environment():
+    """Remove implicit header search paths and injected driver flags."""
+    env = os.environ.copy()
+    for key in ("CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "OBJC_INCLUDE_PATH",
+                "OBJCPLUS_INCLUDE_PATH", "CCC_OVERRIDE_OPTIONS", "CL", "_CL_"):
+        env.pop(key, None)
+    return env
+
+
 def run_bounded(command, *, timeout, max_output_bytes, cwd=None, env=None,
                 isolation="native", memory_limit_bytes=None, cancel_event=None):
     """Return CompletedProcess with bounded byte output, or a diagnostic error.
