@@ -13,7 +13,7 @@ from typing import Optional
 
 from aibenchmark_esw.models import CompilationResult, TaskConfig, TestResult
 from aibenchmark_esw.resources import data_root
-from aibenchmark_esw.sandbox.c_source import mask_noncode
+from aibenchmark_esw.sandbox.c_source import logical_warning_ranges, mask_noncode
 from aibenchmark_esw.sandbox.process_runner import (
     ExecutionCancelled,
     ExecutionCleanupError,
@@ -292,6 +292,13 @@ class ExecutionSandbox:
             root = Path(workspace).resolve()
             contained = {'/workspace/' + source.relative_to(root).as_posix()
                          for source in owned if source.is_relative_to(root)}
+        logical = []
+        if "warning" in log:
+            for source in owned:
+                if source.is_file():
+                    filename = ('/workspace/' + source.relative_to(root).as_posix()
+                                if contained and source.is_relative_to(root) else str(source))
+                    logical.extend(logical_warning_ranges(source.read_text(encoding="utf-8", errors="replace"), filename))
         findings = []
         for diagnostic in log.splitlines():
             match = re.match(r"^(.*?):(\d+)(?::\d+)?:\s*warning:\s*(.*)", diagnostic) or re.match(
@@ -306,7 +313,10 @@ class ExecutionSandbox:
             else:
                 continue
             path = Path(file)
-            if file in contained:
+            if any(file == name and int(line) in lines for name, lines in logical):
+                # Preserve the presumed coordinates for scoring, never as physical SARIF evidence.
+                origin = 'unknown'
+            elif file in contained:
                 origin = 'candidate'
             elif path.is_absolute():
                 if path.resolve() not in owned:

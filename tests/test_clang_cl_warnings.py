@@ -18,6 +18,44 @@ from aibenchmark_esw.sandbox.executor import ExecutionSandbox
 
 
 class TestClangClWarnings(unittest.TestCase):
+    def test_line_directives_score_only_declared_locations(self):
+        executor = ExecutionSandbox(compiler_path='clang', warnings=True)
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            source = root / 'candidate.c'
+            header = root / 'include' / 'alias.h'
+            header.parent.mkdir()
+            header.write_text('#warning header\n', encoding='utf-8')
+            source.write_text('#if 0\n#line 1 "inactive.c"\n#endif\n'
+                              '/*\n#line 1 "comment.c"\n*/\n'
+                              '#line 42 "alias.h"\nint a;\n#line 7\nint b;\n'
+                              '# line 9 "/virtual/path.c"\nint c;\n', encoding='utf-8')
+            log = '\n'.join(f'{name}:{number}:2: warning: unused [-Wunused-variable]'
+                            for name, number in [('alias.h', 42), ('alias.h', 7), ('alias.h', 8),
+                                                 ('/virtual/path.c', 9), (header, 42),
+                                                 ('inactive.c', 1), ('comment.c', 1)])
+            for executor.containment in (None, Mock()):
+                rows = executor._warning_findings(log, [source], workspace=root)
+                self.assertEqual([(r['file'], r['line']) for r in rows],
+                                 [('alias.h', 42), ('alias.h', 7), ('/virtual/path.c', 9)])
+                self.assertTrue(all(r['source_origin'] == 'unknown' for r in rows))
+
+    def test_clang_preserves_warning_with_logical_filename(self):
+        clang = find_clang()
+        if not clang:
+            self.skipTest('Clang unavailable')
+        executor = ExecutionSandbox(compiler_path=clang, warnings=True)
+        task = DatasetLoader().get_task('tier1_crc16')
+        with TemporaryDirectory() as directory:
+            (Path(directory) / 'logical.c').write_text('#warning actual header\n', encoding='utf-8')
+            result = executor.compile_object(task, '#include "logical.c"\n#line 12 "logical.c"\n'
+                                             'int answer(void) { int unused; return 0; }\n', Path(directory))
+            self.assertTrue(result.success, result.output)
+            self.assertIn('actual header', result.output)
+            self.assertFalse(any('actual header' in r['message'] for r in result.findings))
+            self.assertIn(('logical.c', 12, 'compiler.-Wunused-variable'),
+                          [(r['file'], r['line'], r['rule_id']) for r in result.findings])
+
     def test_parenthesized_locations_keep_rules_lines_and_distinct_messages(self):
         executor = ExecutionSandbox(compiler_path='clang-cl', warnings=True)
         with TemporaryDirectory() as directory:

@@ -50,7 +50,7 @@ def _constant_condition(expression):
     return None
 
 
-def mask_noncode(source: str, keep_includes: bool = False) -> str:
+def mask_noncode(source: str, keep_includes: bool = False, *, keep_lines: bool = False) -> str:
     # Translation phase 2 precedes comment recognition.
     logical = re.sub(r"\\\r?\n", "", source)
     output, stack = [], []
@@ -77,12 +77,38 @@ def mask_noncode(source: str, keep_includes: bool = False) -> str:
             # Macro definitions stay visible for named API alias checks.
             if name == "include" and keep_includes and active:
                 masked = line
+            elif keep_lines and active and (name == "line" or name.isdecimal()):
+                masked = line
             elif name != "define" or not active:
                 masked = re.sub(r"[^\r\n]", " ", masked)
         elif not active:
             masked = re.sub(r"[^\r\n]", " ", masked)
         output.append(masked)
     return "".join(output)
+
+
+def logical_warning_ranges(source, filename):
+    """Yield presumed filenames and line ranges following literal C line directives."""
+    masked = mask_noncode(source, keep_lines=True)
+    start = None
+    physical = base = 0
+    # Spliced lines disappear during masking but still advance compiler line numbers.
+    lines = iter(source.splitlines(keepends=True))
+    for line in masked.splitlines(keepends=True):
+        width = 1
+        while next(lines, "").endswith("\\\n"):
+            width += 1
+        directive = re.match(r'\s*#\s*(?:line\s+)?(\d{1,10})\b(?:\s*"((?:\\.|[^"\\])*)")?', line)
+        if directive:
+            if start is not None:
+                yield filename, range(start, start + physical - base)
+            start = int(directive[1])
+            if directive[2] is not None:
+                filename = re.sub(r'\\(["\\])', r'\1', directive[2])
+            base = physical + width
+        physical += width
+    if start is not None:
+        yield filename, range(start, start + physical - base)
 
 
 def code_tokens(source: str):
